@@ -631,8 +631,100 @@ export function SecurityView({ user, displayName, motion, setMotion, setView, on
   );
 }
 
-export function AdminView({ inventory, setView }) {
+const PRESET_IMAGES = [
+  ['/pantry/atta.jpg', 'Wheat Atta'],
+  ['/pantry/besan.jpg', 'Besan'],
+  ['/pantry/mustard.jpg', 'Mustard Oil'],
+  ['/pantry/groundnut.jpg', 'Groundnut Oil'],
+  ['/pantry/multigrain.jpg', 'Multigrain'],
+  ['/pantry/ragi.jpg', 'Ragi']
+];
+
+const EMPTY_PRODUCT = {
+  id: '',
+  name: '',
+  category: 'Flours',
+  unit: '1 kg',
+  price: '',
+  old: '',
+  image: '/pantry/atta.jpg',
+  note: '',
+  tags: 'Fresh batch'
+};
+
+export function AdminView({ inventory, setView, onSaveProduct, onDeleteProduct }) {
   const recentOrders = inventory.recentOrders || [];
+  const catalogue = inventory.catalogue || [];
+  const [editing, setEditing] = useState(null);
+  const [form, setForm] = useState(EMPTY_PRODUCT);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [confirmDeleteId, setConfirmDeleteId] = useState('');
+  const [deletingId, setDeletingId] = useState('');
+
+  function startCreate() {
+    setError('');
+    setConfirmDeleteId('');
+    setForm(EMPTY_PRODUCT);
+    setEditing('new');
+  }
+
+  function startEdit(product) {
+    setError('');
+    setConfirmDeleteId('');
+    setForm({
+      id: product.id,
+      name: product.name || '',
+      category: product.category === 'Oils' ? 'Oils' : 'Flours',
+      unit: product.unit || '1 kg',
+      price: String(product.price ?? ''),
+      old: product.old ? String(product.old) : '',
+      image: product.image || '/pantry/atta.jpg',
+      note: product.note || '',
+      tags: Array.isArray(product.tags) ? product.tags.join(', ') : ''
+    });
+    setEditing(product.id);
+  }
+
+  async function submitProduct(event) {
+    event.preventDefault();
+    setBusy(true);
+    setError('');
+    try {
+      await onSaveProduct({
+        id: editing === 'new' ? form.id : editing,
+        name: form.name,
+        category: form.category,
+        unit: form.unit,
+        price: Number(form.price),
+        old: form.old === '' ? null : Number(form.old),
+        image: form.image,
+        note: form.note,
+        tags: form.tags
+      });
+      setEditing(null);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function confirmDelete(id) {
+    setDeletingId(id);
+    try {
+      await onDeleteProduct(id);
+      if (editing === id) setEditing(null);
+      setConfirmDeleteId('');
+    } finally {
+      setDeletingId('');
+    }
+  }
+
+  const parsedPrice = Number(form.price);
+  const largePack = form.category === 'Oils' ? '2 L' : '5 kg';
+  const largePackPrice = Number.isFinite(parsedPrice) && parsedPrice > 0 ? Math.round(parsedPrice * 3.6) : null;
+
   return (
     <main className="page account-shell">
       <button className="back" onClick={() => setView('account')}>← Account</button>
@@ -661,6 +753,207 @@ export function AdminView({ inventory, setView }) {
           <small>Confirmed total</small>
         </div>
       </div>
+
+      <section className="account-panel admin-catalogue-panel">
+        <div className="account-panel-head">
+          <div>
+            <p className="eyebrow">Catalogue</p>
+            <h2>Manage products</h2>
+          </div>
+          {editing === null && (
+            <button className="primary" onClick={startCreate}>
+              <Plus size={16} aria-hidden="true" /> Add product
+            </button>
+          )}
+        </div>
+
+        {editing !== null && (
+          <form className="admin-product-form" onSubmit={submitProduct}>
+            <div className="account-panel-head">
+              <h3>{editing === 'new' ? 'New catalogue product' : `Editing: ${form.name || editing}`}</h3>
+              <button type="button" className="underlink" onClick={() => setEditing(null)}>Cancel</button>
+            </div>
+
+            <div className="form-grid">
+              <label className="span-2">
+                Product name
+                <input
+                  required
+                  minLength={2}
+                  maxLength={100}
+                  placeholder="e.g. Chakki Jowar Flour"
+                  value={form.name}
+                  onChange={e => setForm(f => ({ ...f, name: e.target.value }))}
+                />
+              </label>
+
+              <label>
+                Category
+                <select
+                  value={form.category}
+                  onChange={e => setForm(f => ({
+                    ...f,
+                    category: e.target.value,
+                    unit: f.unit === '1 kg' && e.target.value === 'Oils' ? '1 L' : f.unit === '1 L' && e.target.value === 'Flours' ? '1 kg' : f.unit
+                  }))}
+                >
+                  <option value="Flours">Flours</option>
+                  <option value="Oils">Oils</option>
+                </select>
+              </label>
+
+              <label>
+                Base pack unit
+                <input
+                  required
+                  maxLength={20}
+                  placeholder={form.category === 'Oils' ? '1 L' : '1 kg'}
+                  value={form.unit}
+                  onChange={e => setForm(f => ({ ...f, unit: e.target.value }))}
+                />
+              </label>
+
+              <label>
+                Selling price (INR)
+                <input
+                  required
+                  type="number"
+                  min={1}
+                  max={100000}
+                  step={1}
+                  placeholder="95"
+                  value={form.price}
+                  onChange={e => setForm(f => ({ ...f, price: e.target.value }))}
+                />
+              </label>
+
+              <label>
+                Compare-at price (optional)
+                <input
+                  type="number"
+                  min={2}
+                  max={100000}
+                  step={1}
+                  placeholder="Leave blank if none"
+                  value={form.old}
+                  onChange={e => setForm(f => ({ ...f, old: e.target.value }))}
+                />
+              </label>
+
+              <label className="span-2">
+                Short description
+                <input
+                  required
+                  minLength={2}
+                  maxLength={200}
+                  placeholder="Stoneground in small batches for everyday cooking"
+                  value={form.note}
+                  onChange={e => setForm(f => ({ ...f, note: e.target.value }))}
+                />
+              </label>
+
+              <label>
+                Tags (comma-separated)
+                <input
+                  maxLength={90}
+                  placeholder="Bestseller, Wholegrain"
+                  value={form.tags}
+                  onChange={e => setForm(f => ({ ...f, tags: e.target.value }))}
+                />
+              </label>
+
+              <label>
+                Image path or URL
+                <input
+                  required
+                  maxLength={300}
+                  placeholder="/pantry/atta.jpg or https://..."
+                  value={form.image}
+                  onChange={e => setForm(f => ({ ...f, image: e.target.value }))}
+                />
+              </label>
+            </div>
+
+            <div className="admin-image-presets" role="group" aria-label="Choose pantry photo">
+              {PRESET_IMAGES.map(([path, label]) => (
+                <button
+                  type="button"
+                  key={path}
+                  className={form.image === path ? 'preset-thumb selected' : 'preset-thumb'}
+                  onClick={() => setForm(f => ({ ...f, image: path }))}
+                >
+                  <img src={path} alt="" width="36" height="36" />
+                  <span>{label}</span>
+                </button>
+              ))}
+            </div>
+
+            {largePackPrice !== null && (
+              <p className="account-panel-meta">
+                Pack pricing preview: <strong>{form.unit || 'Base'}</strong> · {money(parsedPrice)} &nbsp;|&nbsp; <strong>{largePack}</strong> · {money(largePackPrice)}
+              </p>
+            )}
+
+            {error && <p role="alert" className="form-error">{error}</p>}
+
+            <div className="account-panel-actions">
+              <button className="primary" disabled={busy}>
+                {busy ? 'Saving…' : editing === 'new' ? 'Create product' : 'Save changes'}
+              </button>
+              <button type="button" className="secondary" onClick={() => setEditing(null)}>Cancel</button>
+            </div>
+          </form>
+        )}
+
+        {!catalogue.length ? (
+          <p className="account-panel-meta">No products in the catalogue yet. Add your first product above.</p>
+        ) : (
+          <div className="admin-catalogue-list">
+            {catalogue.map(product => (
+              <article className="admin-product-row" key={product.id}>
+                <img src={product.image} alt="" width="64" height="64" />
+                <div className="admin-product-info">
+                  <div className="admin-product-meta">
+                    <span className="pill-tag">{product.category}</span>
+                    <span>{product.unit}</span>
+                    {product.tags?.map(tag => <span className="pill-tag pill-default" key={tag}>{tag}</span>)}
+                  </div>
+                  <strong>{product.name}</strong>
+                  <small>{product.note}</small>
+                </div>
+                <div className="admin-product-price">
+                  <strong>{money(product.price)}</strong>
+                  {product.old && <small className="price-struck">{money(product.old)}</small>}
+                </div>
+                <div className="admin-product-actions">
+                  {confirmDeleteId === product.id ? (
+                    <>
+                      <button
+                        type="button"
+                        className="danger-btn"
+                        disabled={deletingId === product.id}
+                        onClick={() => confirmDelete(product.id)}
+                      >
+                        {deletingId === product.id ? 'Deleting…' : 'Confirm delete'}
+                      </button>
+                      <button type="button" className="underlink" onClick={() => setConfirmDeleteId('')}>Cancel</button>
+                    </>
+                  ) : (
+                    <>
+                      <button type="button" className="secondary" onClick={() => startEdit(product)}>
+                        <Pencil size={13} aria-hidden="true" /> Edit
+                      </button>
+                      <button type="button" className="underlink danger-link" onClick={() => setConfirmDeleteId(product.id)}>
+                        <Trash2 size={13} aria-hidden="true" /> Delete
+                      </button>
+                    </>
+                  )}
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
 
       <section className="account-panel admin-orders-panel">
         <div className="account-panel-head">

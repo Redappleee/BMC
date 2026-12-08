@@ -91,10 +91,12 @@ async function placeOrder(email, input, key) {
   if(!order){
     const {cart,revision}=await profile(db,email);
     const catalogue=await db.collection('products').find().toArray();
-    const lines=cart.map(({id,qty,variant})=>{
+    const lines=[];
+    for(const {id,qty,variant} of cart){
       const product=catalogue.find(p=>p.id===id);
-      return {id,name:product.name,variant,qty,unitPrice:packPrice(product,variant)};
-    });
+      if(!product)return bad(409,'An item in your bag is no longer in the catalogue. Please review your bag.');
+      lines.push({id,name:product.name,variant,qty,unitPrice:packPrice(product,variant)});
+    }
     const total=lines.reduce((sum,line)=>sum+line.unitPrice*line.qty,0);
     if(!lines.length || total*100!==expectedPaise)return bad(409,'Your bag changed. Review it before checkout.');
     await orders.updateOne({_id:number},{$setOnInsert:{number,email,method,address:delivery,createdAt:new Date(),revision,lines,total,status:'pending'}},{upsert:true});

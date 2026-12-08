@@ -12,11 +12,15 @@ async function connect() {
     const db = client.db(process.env.MONGODB_DATABASE?.trim() || 'bhai_miyan_chakki');
     await Promise.all([
       db.collection('sessions').createIndex({expires:1}, {expireAfterSeconds:0}),
-      db.collection('orders').createIndex({email:1,status:1,createdAt:-1}),
-      db.collection('products').bulkWrite(products.map((product,position) => ({updateOne:{
-        filter:{_id:product.id},update:{$setOnInsert:{...product,position}},upsert:true
-      }})))
+      db.collection('orders').createIndex({email:1,status:1,createdAt:-1})
     ]);
+    const seeded = await db.collection('meta').findOne({ _id: 'catalogue' });
+    if (!seeded) {
+      await db.collection('products').bulkWrite(products.map((product,position) => ({updateOne:{
+        filter:{_id:product.id},update:{$setOnInsert:{...product,position}},upsert:true
+      }})));
+      await db.collection('meta').updateOne({ _id: 'catalogue' }, { $setOnInsert: { seededAt: new Date() } }, { upsert: true });
+    }
     return db;
   } catch (error) { await client.close(); throw error; }
 }
@@ -72,6 +76,83 @@ function mergeCartItems(cart, items, catalogue) {
     else next.push({id: product.id, variant: item.variant, qty: Math.min(10000, item.qty), unitPrice});
   }
   return next;
+}
+
+function cleanProductInput(input, fallbackId = '') {
+  if (!input || typeof input !== 'object') return { error: 'Enter product details.' };
+  const name = typeof input.name === 'string' ? input.name.trim() : '';
+  const category = input.category === 'Oils' ? 'Oils' : input.category === 'Flours' ? 'Flours' : '';
+  const unit = typeof input.unit === 'string' ? input.unit.trim() : '';
+  const note = typeof input.note === 'string' ? input.note.trim() : '';
+  const image = typeof input.image === 'string' ? input.image.trim() : '';
+  const price = Number(input.price);
+  const oldRaw = input.old === '' || input.old === null || input.old === undefined ? null : Number(input.old);
+
+  if (name.length < 2 || name.length > 100) return { error: 'Product name must be 2 to 100 characters.' };
+  if (!category) return { error: 'Choose Flours or Oils as the category.' };
+  if (!unit || unit.length > 20) return { error: 'Enter a base pack unit (e.g. 1 kg or 1 L).' };
+  if (!Number.isSafeInteger(price) || price < 1 || price > 100000) return { error: 'Enter a whole-number price between ₹1 and ₹1,00,000.' };
+  if (oldRaw !== null && (!Number.isSafeInteger(oldRaw) || oldRaw <= price || oldRaw > 100000)) {
+    return { error: 'Compare-at price must be higher than the selling price.' };
+  }
+  if (note.length < 2 || note.length > 200) return { error: 'Description must be 2 to 200 characters.' };
+  const validImage = /^\/pantry\/[a-z0-9._-]+$/i.test(image) || /^https:\/\/\S+$/i.test(image);
+  if (!validImage || image.length > 300) return { error: 'Enter a /pantry/... path or an https:// image URL.' };
+
+  const rawTags = Array.isArray(input.tags)
+    ? input.tags
+    : String(input.tags || '').split(',');
+  const tags = rawTags.map(t => String(t).trim().slice(0, 30)).filter(Boolean).slice(0, 3);
+  if (!tags.length) tags.push('Fresh batch');
+
+  const rawId = typeof input.id === 'string' && input.id.trim() ? input.id.trim() : fallbackId || name;
+  const id = rawId.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 48);
+  if (id.length < 2) return { error: 'Enter a valid product ID or name.' };
+
+  const product = { id, name, category, price, unit, image, note, tags };
+  if (oldRaw !== null) product.old = oldRaw;
+  return { product };
+}
+
+export async function listCatalogue(db) {
+  return db.collection('products').find({}, { projection: { _id: 0 } }).sort({ position: 1, name: 1 }).toArray();
+}
+
+export async function saveProduct(db, input) {
+  const existing = typeof input?.id === 'string' && input.id.trim()
+    ? await db.collection('products').findOne({ _id: input.id.trim() })
+    : null;
+  const parsed = cleanProductInput(input, existing?._id || '');
+  if (parsed.error) return { error: parsed.error };
+  const { product } = parsed;
+
+  if (existing) {
+    const updateDoc = { $set: { ...product, position: existing.position ?? 0 } };
+    if (product.old === undefined) updateDoc.$unset = { old: '' };
+    await db.collection('products').updateOne({ _id: existing._id }, updateDoc);
+  } else {
+    const duplicate = await db.collection('products').findOne({ _id: product.id });
+    const finalId = duplicate ? `${product.id.slice(0, 40)}-${randomUUID().slice(0, 6)}` : product.id;
+    const last = await db.collection('products').find({}, { projection: { position: 1 } }).sort({ position: -1 }).limit(1).toArray();
+    const position = (last[0]?.position ?? -1) + 1;
+    product.id = finalId;
+    await db.collection('products').insertOne({ _id: finalId, ...product, position });
+  }
+  await db.collection('meta').updateOne({ _id: 'catalogue' }, { $setOnInsert: { seededAt: new Date() } }, { upsert: true });
+  return { product, catalogue: await listCatalogue(db) };
+}
+
+export async function deleteProduct(db, id) {
+  if (typeof id !== 'string' || !id.trim()) return null;
+  const cleanId = id.trim();
+  const deleted = await db.collection('products').deleteOne({ _id: cleanId });
+  if (!deleted.deletedCount) return null;
+  await db.collection('meta').updateOne({ _id: 'catalogue' }, { $setOnInsert: { seededAt: new Date() } }, { upsert: true });
+  await db.collection('profiles').updateMany(
+    { $or: [{ 'cart.id': cleanId }, { wish: cleanId }] },
+    { $pull: { cart: { id: cleanId }, wish: cleanId }, $inc: { revision: 1 } }
+  );
+  return { catalogue: await listCatalogue(db) };
 }
 
 export async function changeProfile(db,email,data) {

@@ -73,7 +73,7 @@ function App(){
    if(view==='signin' && location.pathname!=='/signin') history.replaceState(null,'','/signin');
    if(view!=='signin' && /^\/signin\/?$/.test(location.pathname)) history.replaceState(null,'','/');
  },[view]);
- const count=cart.reduce((n,x)=>n+x.qty,0); const subtotal=cart.reduce((n,x)=>n+x.qty*(x.unitPrice||products.find(p=>p.id===x.id).price),0);
+ const count=cart.reduce((n,x)=>n+x.qty,0); const subtotal=cart.reduce((n,x)=>n+x.qty*(x.unitPrice||products.find(p=>p.id===x.id)?.price||0),0);
  const flash = message => {
    clearTimeout(toastTimer.current);
    setToast(message);
@@ -87,7 +87,7 @@ function App(){
  function received(order){
    setOrder(order);loadProfile(user.email).catch(()=>flash('Order saved. Reload to refresh your bag.'));
  }
- const Cart=()=> <main className="page cart-page"><h1>Your bag <small>{count} item{count!==1?'s':''}</small></h1>{!cart.length?<div className="empty"><h2>Your bag is waiting.</h2><button className="primary" onClick={()=>setView('shop')}>Browse the pantry</button></div>:<div className="cart-layout"><section>{cart.map(x=>{const p=products.find(p=>p.id===x.id);return <article className="cart-line" key={`${x.id}-${x.variant}`}><img src={p.image} alt=""/><div><p className="eyebrow">{p.category}</p><h3>{p.name}</h3><p>{x.variant}</p><div className="stepper"><button onClick={()=>adjust(x.id,x.variant,-1)}>−</button><span>{x.qty}</span><button onClick={()=>adjust(x.id,x.variant,1)}>+</button></div></div><strong>{INR((x.unitPrice||p.price)*x.qty)}</strong></article>})}</section><aside className="summary"><h2>Order summary</h2><p><span>Subtotal</span><span>{INR(subtotal)}</span></p><p><span>Delivery</span><span>{subtotal>=499?'Free':'Calculated at checkout'}</span></p><hr/><p className="total"><span>Total</span><span>{INR(subtotal)}</span></p><button className="primary wide" onClick={()=>setView('checkout')}>Proceed to checkout →</button><small>Payments are demo-only. No money will be collected.</small></aside></div>}</main>;
+ const Cart=()=> <main className="page cart-page"><h1>Your bag <small>{count} item{count!==1?'s':''}</small></h1>{!cart.length?<div className="empty"><h2>Your bag is waiting.</h2><button className="primary" onClick={()=>setView('shop')}>Browse the pantry</button></div>:<div className="cart-layout"><section>{cart.map(x=>{const p=products.find(p=>p.id===x.id);return <article className="cart-line" key={`${x.id}-${x.variant}`}><img src={p?.image||'/pantry/atta.jpg'} alt=""/><div><p className="eyebrow">{p?.category||'Pantry'}</p><h3>{p?.name||x.id}</h3><p>{x.variant}</p><div className="stepper"><button onClick={()=>adjust(x.id,x.variant,-1)}>−</button><span>{x.qty}</span><button onClick={()=>adjust(x.id,x.variant,1)}>+</button></div></div><strong>{INR((x.unitPrice||p?.price||0)*x.qty)}</strong></article>})}</section><aside className="summary"><h2>Order summary</h2><p><span>Subtotal</span><span>{INR(subtotal)}</span></p><p><span>Delivery</span><span>{subtotal>=499?'Free':'Calculated at checkout'}</span></p><hr/><p className="total"><span>Total</span><span>{INR(subtotal)}</span></p><button className="primary wide" onClick={()=>setView('checkout')}>Proceed to checkout →</button><small>Payments are demo-only. No money will be collected.</small></aside></div>}</main>;
  async function saveName(nextName){
    const data=await accountRequest('profile-name',{displayName:nextName});
    applyProfile(data,user.email);
@@ -121,8 +121,27 @@ function App(){
    }catch(error){flash(error.message);}
  }
  async function openAdmin(){
-   try{setInventory(await accountRequest('admin'));setView('admin');}
+   try{
+     const data=await accountRequest('admin');
+     setInventory(data);
+     if(Array.isArray(data.catalogue))setProducts(data.catalogue);
+     setView('admin');
+   }
    catch{flash('Administrator sign-in required.');}
+ }
+ async function saveAdminProduct(product){
+   const data=await accountRequest('admin-product-save',{product});
+   setProducts(data.catalogue);
+   setInventory(prev=>prev?{...prev,products:data.products,catalogue:data.catalogue}:prev);
+   flash('Catalogue product saved.');
+ }
+ async function deleteAdminProduct(id){
+   try{
+     const data=await accountRequest('admin-product-delete',{id});
+     setProducts(data.catalogue);
+     setInventory(prev=>prev?{...prev,products:data.products,catalogue:data.catalogue}:prev);
+     flash('Product removed from catalogue.');
+   }catch(error){flash(error.message);}
  }
  const WishlistView=()=> <main className="page simple account-shell"><button className="back" onClick={()=>setView(user?'account':'shop')}>← {user?'Account':'Shop'}</button><p className="eyebrow">My account</p><h1>Saved for later</h1>{wish.length?<div className="product-grid">{products.filter(p=>wish.includes(p.id)).map(card)}</div>:<div className="empty"><p>{user?'No saved staples yet.':'Sign in to save your favourite flours and oils.'}</p><button className="primary" onClick={()=>setView(user?'shop':'signin')}>{user?'Explore products':'Sign in'}</button></div>}</main>;
  const Confirmation=()=> <main className="page confirmation"><div><p className="check">✓</p><p className="eyebrow">ORDER RECEIVED</p><h1>Thank you for<br/><em>choosing well.</em></h1><p>Your demo order <b>{order?.number}</b> is confirmed. {order?.paymentId ? <>NextPay verified your {INR(order.total)} test payment. Reference <code>{order.paymentId}</code>.</> : <>You chose cash on delivery.</>} No real money was collected.</p><button className="primary" onClick={()=>setView('orders')}>View order status</button></div></main>;
@@ -135,7 +154,7 @@ function App(){
  const login=<SignIn pending={pendingAdd.current?.product} done={signedIn}/>;
  let content={
    signin:login,
-   admin:user?.admin&&inventory?<AdminView inventory={inventory} setView={setView}/>:login,
+   admin:user?.admin&&inventory?<AdminView inventory={inventory} setView={setView} onSaveProduct={saveAdminProduct} onDeleteProduct={deleteAdminProduct}/>:login,
    home:<Landing still={motion==='reduced'} shop={shop} cards={[products[0],products[2],products[1]].filter(Boolean).map(card)}/>,
    shop:<Catalogue {...{category,setCategory,products,card}}/>,
    product:<Product {...{selected,add,setView}}/>,

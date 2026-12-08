@@ -96,8 +96,8 @@ export function Checkout({cart, setOrder, subtotal, setView, email, products, ad
         {busy?'Confirming your order…':method==='NextPay'?'Pay with NextPay':'Place demo order'} · {money(subtotal)}
       </button>
     </form><aside className="summary"><h2>In your bag</h2>
-      {cart.map(x=><p key={x.id+x.variant}><span>{products.find(p=>p.id===x.id).name} · {x.variant} × {x.qty}</span>
-        <span>{money((x.unitPrice||products.find(p=>p.id===x.id).price)*x.qty)}</span></p>)}
+      {cart.map(x=><p key={x.id+x.variant}><span>{products.find(p=>p.id===x.id)?.name || x.id} · {x.variant} × {x.qty}</span>
+        <span>{money((x.unitPrice||products.find(p=>p.id===x.id)?.price||0)*x.qty)}</span></p>)}
       <hr/><p className="total"><span>Total</span><span>{money(subtotal)}</span></p>
     </aside></div>
   </main>;

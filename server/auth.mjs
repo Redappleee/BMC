@@ -1,4 +1,4 @@
-import {database,profile,changeProfile} from './database.mjs';
+import {database,profile,changeProfile,listCatalogue,saveProduct,deleteProduct} from './database.mjs';
 import {randomBytes, scrypt, timingSafeEqual, createHash} from 'node:crypto';
 import {promisify} from 'node:util';
 const derive=promisify(scrypt), digest=x=>createHash('sha256').update(x).digest();
@@ -21,19 +21,30 @@ export async function auth(req,res){
     const {action,password}=data;
     const db=await database();
     const profileActions=['bag','wish','address-save','address-delete','address-default','profile-name','reorder'];
-    if(['admin','profile','password','logout-all',...profileActions].includes(action)){
+    const adminActions=['admin','admin-product-save','admin-product-delete'];
+    if([...adminActions,'profile','password','logout-all',...profileActions].includes(action)){
       const user=await identity(req);
       if(!user)return reply(401,{error:'Please sign in.'});
-      if(action==='admin'){
+      if(adminActions.includes(action)){
         if(!user.admin)return reply(403,{error:'Admin access required.'});
-        const [products,customers,ordersCount,revenueAgg,recentOrders]=await Promise.all([
-          db.collection('products').countDocuments(),
+        if(action==='admin-product-save'){
+          const saved=await saveProduct(db,data.product);
+          if(saved.error)return reply(400,{error:saved.error});
+          return reply(200,{product:saved.product,catalogue:saved.catalogue,products:saved.catalogue.length});
+        }
+        if(action==='admin-product-delete'){
+          const removed=await deleteProduct(db,data.id);
+          if(!removed)return reply(404,{error:'Product not found.'});
+          return reply(200,{catalogue:removed.catalogue,products:removed.catalogue.length});
+        }
+        const [catalogue,customers,ordersCount,revenueAgg,recentOrders]=await Promise.all([
+          listCatalogue(db),
           db.collection('users').countDocuments(),
           db.collection('orders').countDocuments({status:'confirmed'}),
           db.collection('orders').aggregate([{$match:{status:'confirmed'}},{$group:{_id:null,total:{$sum:'$total'}}}]).toArray(),
           db.collection('orders').find({status:'confirmed'},{projection:{_id:0,number:1,email:1,total:1,method:1,createdAt:1,lines:1,address:1}}).sort({createdAt:-1}).limit(8).toArray()
         ]);
-        return reply(200,{products,customers,ordersCount,revenue:revenueAgg[0]?.total||0,recentOrders});
+        return reply(200,{products:catalogue.length,catalogue,customers,ordersCount,revenue:revenueAgg[0]?.total||0,recentOrders});
       }
       if(action==='profile'){
         const {cart,wish,addresses,displayName,revision}=await profile(db,user.email);
