@@ -1,5 +1,4 @@
 import React, { useRef, useState } from 'react';
-import { products } from './catalogue.mjs';
 import { money } from './Storefront';
 
 const fields = [
@@ -8,7 +7,7 @@ const fields = [
   ['Pincode','postal-code','6-digit pincode']
 ];
 
-export function Checkout({cart, setCart, setOrder, subtotal, setView}) {
+export function Checkout({cart, setOrder, subtotal, setView, email, products}) {
   const [method,setMethod] = useState('NextPay');
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState('');
@@ -21,29 +20,24 @@ export function Checkout({cart, setCart, setOrder, subtotal, setView}) {
     setBusy(true);
     setError('');
     try {
-      let order;
-      if (method === 'NextPay') {
+      const address=Object.fromEntries(fields.map(([,field])=>[field,event.currentTarget.elements.namedItem(field).value]));
         const lines = cart.map(({id,variant,qty}) => ({id,variant,qty}));
         const expectedPaise = Math.round(subtotal*100);
-        const signature = JSON.stringify([lines,expectedPaise]);
+        const bytes=new TextEncoder().encode(JSON.stringify([email,lines,expectedPaise,method,address]));
+        const signature=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))).join('-');
         const previous = JSON.parse(sessionStorage.getItem('bmc-checkout-attempt') || 'null');
         const attempt = previous?.signature === signature ? previous.attempt : crypto.randomUUID();
         sessionStorage.setItem('bmc-checkout-attempt', JSON.stringify({signature,attempt}));
         const response = await fetch('/api/checkout', {
           method:'POST', headers:{'Content-Type':'application/json'},
-          body: JSON.stringify({attempt,lines,expectedPaise})
+          body: JSON.stringify({attempt,method,address,expectedPaise})
         });
         if (!response.headers.get('content-type')?.includes('application/json')) {
           throw new Error('The checkout server is unavailable. Please retry in a moment.');
         }
         const result = await response.json();
         if (!response.ok) throw new Error(result.error || 'NextPay could not confirm payment.');
-        order = result;
-      } else {
-        order = {number:'BMC-'+crypto.randomUUID(), total:subtotal, method:'Cash on delivery'};
-      }
-      setOrder(order);
-      setCart([]);
+      setOrder(result);
       sessionStorage.removeItem('bmc-checkout-attempt');
       setView('confirmation');
     } catch (problem) {
@@ -59,7 +53,7 @@ export function Checkout({cart, setCart, setOrder, subtotal, setView}) {
       <p className="eyebrow">Demo checkout</p><h1>Where should we send it?</h1>
       <div className="form-grid">{fields.map(([label,complete,placeholder])=>
         <label key={complete} className={complete==='street-address'?'span-2':undefined}>{label}
-          <input required autoComplete={complete} placeholder={placeholder}
+          <input required name={complete} maxLength={250} autoComplete={complete} placeholder={placeholder}
             inputMode={complete==='tel'?'tel':complete==='postal-code'?'numeric':undefined}
             pattern={complete==='tel'?'[0-9]{10}':complete==='postal-code'?'[0-9]{6}':undefined}/>
         </label>)}</div>
