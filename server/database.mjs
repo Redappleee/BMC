@@ -3,12 +3,12 @@ import { products, packPrice } from '../src/catalogue.mjs';
 
 let connection;
 async function connect() {
-  const uri = process.env.MONGODB_URI || (!process.env.VERCEL && 'mongodb://127.0.0.1:27017');
+  const uri = process.env.MONGODB_URI?.trim() || (!process.env.VERCEL && 'mongodb://127.0.0.1:27017');
   if (!uri) throw Error('MongoDB connection required');
   const client = new MongoClient(uri, { maxPoolSize: 8, serverSelectionTimeoutMS: 5000 });
   try {
     await client.connect();
-    const db = client.db(process.env.MONGODB_DATABASE || 'bhai_miyan_chakki');
+    const db = client.db(process.env.MONGODB_DATABASE?.trim() || 'bhai_miyan_chakki');
     await Promise.all([
       db.collection('sessions').createIndex({expires:1}, {expireAfterSeconds:0}),
       db.collection('orders').createIndex({email:1,status:1,createdAt:-1}),
@@ -20,7 +20,16 @@ async function connect() {
   } catch (error) { await client.close(); throw error; }
 }
 export function database() {
-  connection ??= connect().catch(error => {connection=undefined; throw error;});
+  connection ??= connect().catch(error => {
+    connection=undefined;
+    // Driver messages may include connection details. Log only diagnostic codes.
+    const servers=Array.from(error.reason?.servers?.values?.() || []);
+    console.error('Store database initialization failed', {
+      type:error.name, code:error.code, cause:error.cause?.code,
+      servers:servers.map(({error:e})=>({type:e?.name,code:e?.code,cause:e?.cause?.code}))
+    });
+    throw error;
+  });
   return connection;
 }
 
