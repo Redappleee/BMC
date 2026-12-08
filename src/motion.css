@@ -1,0 +1,65 @@
+:root {
+  --settle: cubic-bezier(.22,.75,.25,1);
+}
+
+.hero-story {position:relative;z-index:1}
+.mill-hero h1 span,.mill-hero h1 em {display:block}
+.still-life {overflow:hidden;background:#64553c}
+.film-frame video,.film-frame img {position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 50%}
+.tabs {position:relative;isolation:isolate;display:grid;grid-template-columns:repeat(3,1fr);gap:0;padding:3px;background:#eeeadd;border-radius:30px}
+.tabs::before {content:"";position:absolute;top:3px;bottom:3px;left:3px;width:calc((100% - 6px)/3);transform:translateX(calc(var(--tab) * 100%));border-radius:30px;background:var(--olive);z-index:-1}
+.tabs button,.tabs button[aria-pressed=true] {background:transparent}
+.pantry-card .quick-add {justify-content:center;min-width:74px;min-height:38px;padding:7px 11px;border:1px solid #bdbfab;border-radius:22px}
+.pantry-card .quick-add[data-added=true] {background:var(--olive);border-color:var(--olive);color:var(--ivory)}
+.mobile-nav {transform-origin:top right}
+footer div:last-child {align-items:center;flex-wrap:wrap}
+.motion-setting {display:flex;align-items:center;gap:6px;font-size:12px;white-space:nowrap;cursor:pointer}
+.motion-setting select {font:inherit;background:#293827;color:var(--ivory);border:1px solid #849177;border-radius:3px;padding:5px 6px}
+
+@keyframes lift-in {
+  from {opacity:.25;transform:translateY(13px)}
+  to {opacity:1;transform:translateY(0)}
+}
+@keyframes print-in {
+  from {opacity:.4;transform:translateY(.15em)}
+  to {opacity:1;transform:translateY(0)}
+}
+@keyframes lens-settle {
+  from {transform:scale(1.045);opacity:.65}
+  to {transform:scale(1);opacity:1}
+}
+@keyframes ink-press {0% {transform:scale(.88)} 55% {transform:scale(1.13)} 100% {transform:scale(1)}}
+@keyframes rule-in {from {transform:scaleX(.12)} to {transform:scaleX(1)}}
+@keyframes tray-in {from {clip-path:inset(0 0 100% 0);opacity:.6} to {clip-path:inset(0);opacity:1}}
+@keyframes receipt-in {from {opacity:0;translate:0 8px} to {opacity:1;translate:0 0}}
+
+html[data-motion="full"] {
+  .hero-story h1 span,.hero-story h1 em {animation:print-in .6s var(--settle) backwards}
+  .hero-story h1 em {animation-delay:70ms}
+  .hero-story .intro,.hero-story .gold-button {animation:lift-in .48s var(--settle) 90ms backwards}
+  .hero-story .gold-rule,.in-view .gold-rule {transform-origin:left;animation:rule-in .55s var(--settle)}
+  .still-life img {animation:lens-settle .85s var(--settle)}
+  .in-view,.catalogue .pantry-card {animation:lift-in .45s var(--settle) backwards}
+  .shelf-grid>.pantry-card:nth-child(3n+2) {animation-delay:45ms}
+  .shelf-grid>.pantry-card:nth-child(3n) {animation-delay:90ms}
+  #store-content:not([data-page=home]) {animation:receipt-in .23s var(--settle)}
+  .mobile-nav {animation:tray-in .22s var(--settle)}
+  .save[aria-pressed=true] svg,.basket span,.quick-add[data-added=true] svg,.confirmation .check {animation:ink-press .32s var(--settle)}
+  .toast,.delivery-panel small:not(:empty) {animation:receipt-in .22s var(--settle)}
+  .tabs::before {transition:transform .3s var(--settle)}
+  .tabs button,.save,.quick-add,.pay,.variants button {transition:background-color .18s,color .18s,border-color .18s}
+  .gold-button svg,.underlink svg,.browse-strip svg,.pin-field svg {transition:transform .23s var(--settle)}
+  @media(hover:hover) {
+    .gold-button:hover svg,.underlink:hover svg,.browse-strip button:hover svg,.pin-field button:hover svg {transform:translateX(4px)}
+    .photo-link:hover img {transform:scale(1.055)}
+  }
+  .photo-link img {transition:transform .6s var(--settle)}
+}
+html[data-motion="reduced"] *,html[data-motion="reduced"] *::before,html[data-motion="reduced"] *::after {
+  animation:none!important;transition:none!important;scroll-behavior:auto!important
+}
+html[data-motion="reduced"] .photo-link:hover img,html[data-motion="reduced"] button:hover svg,html[data-motion="reduced"] button:active {transform:none}
+@media(prefers-reduced-motion:reduce) {
+  html:not([data-motion="full"]) *,html:not([data-motion="full"]) *::before,html:not([data-motion="full"]) *::after {animation:none!important;transition:none!important;scroll-behavior:auto!important}
+  html:not([data-motion="full"]) .photo-link:hover img {transform:none}
+}
