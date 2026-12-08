@@ -62,12 +62,20 @@ export function Checkout({cart, setOrder, subtotal, setView, email, products, ad
   }
 
   async function postCheckout(payload) {
-    const response = await fetch('/api/checkout', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      signal: AbortSignal.timeout(15000),
-      body: JSON.stringify(payload)
-    });
+    let response;
+    try {
+      response = await fetch('/api/checkout', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: AbortSignal.timeout(30000),
+        body: JSON.stringify(payload)
+      });
+    } catch (err) {
+      if (err?.name === 'TimeoutError' || err?.name === 'AbortError') {
+        throw new Error('The checkout server took too long to respond. Please retry.');
+      }
+      throw err;
+    }
     if (!response.headers.get('content-type')?.includes('application/json')) {
       throw new Error('The checkout server is unavailable. Please retry in a moment.');
     }

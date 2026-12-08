@@ -1,12 +1,17 @@
 import React,{useState} from 'react';
 export async function accountRequest(action,values={}){
   const options = action
-    ? {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,...values}),signal:AbortSignal.timeout(15000)}
-    : {cache:'no-store',signal:AbortSignal.timeout(15000)};
-  const response=await fetch('/api/auth',options);
-  const data=await response.json().catch(()=>({}));
-  if(!response.ok)throw Error(data.error||'Please try again.');
-  return data;
+    ? {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,...values}),signal:AbortSignal.timeout(30000)}
+    : {cache:'no-store',signal:AbortSignal.timeout(30000)};
+  try{
+    const response=await fetch('/api/auth',options);
+    const data=await response.json().catch(()=>({}));
+    if(!response.ok)throw Error(data.error||'Please try again.');
+    return data;
+  }catch(err){
+    if(err?.name==='TimeoutError'||err?.name==='AbortError')throw Error('The server took too long to respond. Please retry.');
+    throw err;
+  }
 }
 export function SignIn({done,pending}){
   const [signup,setSignup]=useState(false),[error,setError]=useState(''),[busy,setBusy]=useState(false);

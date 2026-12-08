@@ -93,7 +93,7 @@ export async function createCheckoutOrder(order, key, send = fetch) {
     const response = await send(origin + '/api/payments', {
       method: 'POST',
       redirect: 'error',
-      signal: AbortSignal.timeout(12000),
+      signal: AbortSignal.timeout(15000),
       headers: {
         'Content-Type': 'application/json',
         Authorization: 'Bearer ' + key,
@@ -178,7 +178,7 @@ export async function verifyCheckoutOrder(order, input, key, send = fetch) {
     const response = await send(`${origin}/api/payments?order_id=${encodeURIComponent(expectedOrderId)}`, {
       method: 'GET',
       redirect: 'error',
-      signal: AbortSignal.timeout(12000),
+      signal: AbortSignal.timeout(15000),
       headers: { Authorization: 'Bearer ' + key }
     });
     const data = await response.json().catch(() => ({}));
