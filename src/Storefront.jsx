@@ -10,7 +10,7 @@ function Brand() {
     <span>Bhai Miyan Chakki<small>Flour &amp; oil mill</small></span></span>;
 }
 
-export function Masthead({view, go, count, saved, shop}) {
+export function Masthead({user, view, go, count, saved, shop}) {
   const [menu, setMenu] = useState(false);
   const [atTop, setAtTop] = useState(true);
   const home = view === 'home';
@@ -32,14 +32,14 @@ export function Masthead({view, go, count, saved, shop}) {
       <nav className="desktop-nav" aria-label="Main navigation">{destinations.map(([label,page])=>
         <button key={page} aria-current={view===page?'page':undefined} onClick={()=>page==='shop'?browse('All'):visit(page)}>{label}</button>)}</nav>
       <div className="tools">
-        <button className="tool desktop-tool" aria-label="Account" onClick={()=>visit('account')}><UserRound/></button>
-        <button className="tool" aria-label={`Wishlist, ${saved} saved`} onClick={()=>visit('wishlist')}><Heart/>{saved>0&&<i className="saved-dot"/>}</button>
+        <button className="account-entry" onClick={()=>visit(user?'account':'signin')}><UserRound size={16} aria-hidden="true"/>{user?'Account':'Sign in'}</button>
+        <button className="tool wishlist-tool" aria-label={`Wishlist, ${saved} saved`} onClick={()=>visit('wishlist')}><Heart/>{saved>0&&<i className="saved-dot"/>}</button>
         <button className="basket" onClick={()=>visit('cart')}><ShoppingBag size={16}/> Bag <span key={count}>{count}</span></button>
         <button className="tool menu-toggle" aria-label={menu?'Close menu':'Open menu'} aria-expanded={menu} aria-controls="mobile-nav" onClick={()=>setMenu(!menu)}>{menu?<X/>:<Menu/>}</button>
       </div>
       {menu&&<nav id="mobile-nav" className="mobile-nav" aria-label="Mobile navigation">
         <button onClick={()=>browse('All')}>All products</button><button onClick={()=>browse('Flours')}>Flours</button><button onClick={()=>browse('Oils')}>Oils</button>
-        <button onClick={()=>visit('story')}>Our mill</button><button onClick={()=>visit('offers')}>Offers</button><button onClick={()=>visit('account')}>My account</button>
+        <button onClick={()=>visit('story')}>Our mill</button><button onClick={()=>visit('offers')}>Offers</button><button onClick={()=>visit('wishlist')}>Wishlist</button><button onClick={()=>visit(user?'account':'signin')}>{user?'My account':'Sign in'}</button>
       </nav>}
     </header>
   </>;

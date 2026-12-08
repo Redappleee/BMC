@@ -1,4 +1,5 @@
 import { products, packPrice } from '../src/catalogue.mjs';
+import {identity} from './auth.mjs';
 
 const paymentsUrl = 'https://nextpay-theta.vercel.app/api/payments';
 const bad = (status, message) => ({status, body: {error: message}});
@@ -51,6 +52,7 @@ export function checkoutHandler(getKey) {
       res.end(JSON.stringify(body));
     };
     if (req.method !== 'POST') return reply(bad(405,'Use POST.'));
+    if (!identity(req)) return reply(bad(401,'Please sign in before checking out.'));
     if (req.headers['sec-fetch-site'] === 'cross-site') return reply(bad(403,'Open checkout from the storefront.'));
     if (req.headers['content-type']?.split(';')[0] !== 'application/json') return reply(bad(415,'JSON is required.'));
     try {
