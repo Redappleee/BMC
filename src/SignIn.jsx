@@ -1,7 +1,10 @@
 import React,{useState} from 'react';
 export async function accountRequest(action,values={}){
-  const response=await fetch('/api/auth',action?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,...values})}:{cache:'no-store'});
-  const data=await response.json();
+  const options = action
+    ? {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,...values}),signal:AbortSignal.timeout(15000)}
+    : {cache:'no-store',signal:AbortSignal.timeout(15000)};
+  const response=await fetch('/api/auth',options);
+  const data=await response.json().catch(()=>({}));
   if(!response.ok)throw Error(data.error||'Please try again.');
   return data;
 }

@@ -20,17 +20,48 @@ export async function auth(req,res){
     if(typeof data==='string')data=JSON.parse(data);
     const {action,password}=data;
     const db=await database();
-    if(['admin','profile','bag','wish'].includes(action)){
+    const profileActions=['bag','wish','address-save','address-delete','address-default','profile-name','reorder'];
+    if(['admin','profile','password','logout-all',...profileActions].includes(action)){
       const user=await identity(req);
       if(!user)return reply(401,{error:'Please sign in.'});
-      if(action==='admin')return user.admin?reply(200,{products:await db.collection('products').countDocuments(),customers:await db.collection('users').countDocuments()}):reply(403,{error:'Admin access required.'});
+      if(action==='admin'){
+        if(!user.admin)return reply(403,{error:'Admin access required.'});
+        const [products,customers,ordersCount,revenueAgg,recentOrders]=await Promise.all([
+          db.collection('products').countDocuments(),
+          db.collection('users').countDocuments(),
+          db.collection('orders').countDocuments({status:'confirmed'}),
+          db.collection('orders').aggregate([{$match:{status:'confirmed'}},{$group:{_id:null,total:{$sum:'$total'}}}]).toArray(),
+          db.collection('orders').find({status:'confirmed'},{projection:{_id:0,number:1,email:1,total:1,method:1,createdAt:1,lines:1,address:1}}).sort({createdAt:-1}).limit(8).toArray()
+        ]);
+        return reply(200,{products,customers,ordersCount,revenue:revenueAgg[0]?.total||0,recentOrders});
+      }
       if(action==='profile'){
-        const {cart,wish,revision}=await profile(db,user.email);
+        const {cart,wish,addresses,displayName,revision}=await profile(db,user.email);
         const orders=await db.collection('orders').find({email:user.email,status:'confirmed'},{projection:{_id:0,number:1,total:1,method:1,address:1,paymentId:1,createdAt:1,lines:1}}).sort({createdAt:-1}).toArray();
-        return reply(200,{cart,wish,revision,orders});
+        return reply(200,{cart,wish,addresses,displayName,revision,orders});
+      }
+      if(action==='password'){
+        if(user.admin)return reply(403,{error:'Administrator password is managed via environment settings.'});
+        const {currentPassword,newPassword}=data;
+        if(typeof currentPassword!=='string'||typeof newPassword!=='string'||newPassword.length<10||newPassword.length>256)return reply(400,{error:'Choose a new password of at least 10 characters.'});
+        const row=await db.collection('users').findOne({_id:user.email});
+        const valid=!!row && timingSafeEqual(await derive(currentPassword,row.salt,64),Buffer.from(row.hash,'hex'));
+        if(!valid)return reply(401,{error:'Current password is incorrect.'});
+        const salt=randomBytes(16).toString('hex'), hash=await derive(newPassword,salt,64);
+        await db.collection('users').updateOne({_id:user.email},{$set:{salt,hash:hash.toString('hex'),updatedAt:new Date()}});
+        const token=req.headers.cookie?.match(/(?:^|; )bmc_session=([a-f0-9]{64})(?:;|$)/)?.[1];
+        const currentId=token?digest(token).toString('hex'):null;
+        await db.collection('sessions').deleteMany(currentId?{email:user.email,_id:{$ne:currentId}}:{email:user.email});
+        return reply(200,{updated:true});
+      }
+      if(action==='logout-all'){
+        const token=req.headers.cookie?.match(/(?:^|; )bmc_session=([a-f0-9]{64})(?:;|$)/)?.[1];
+        const currentId=token?digest(token).toString('hex'):null;
+        const removed=await db.collection('sessions').deleteMany(currentId?{email:user.email,_id:{$ne:currentId}}:{email:user.email});
+        return reply(200,{revoked:removed.deletedCount});
       }
       const changed=await changeProfile(db,user.email,data);
-      return changed?reply(200,changed):reply(400,{error:'Please check the product and quantity.'});
+      return changed?reply(200,changed):reply(400,{error:'Please check your details and try again.'});
     }
     if(action==='logout'){
       const token=req.headers.cookie?.match(/(?:^|; )bmc_session=([a-f0-9]{64})/)?.[1];

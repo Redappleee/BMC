@@ -7,11 +7,22 @@ const fields = [
   ['Pincode','postal-code','6-digit pincode']
 ];
 
-export function Checkout({cart, setOrder, subtotal, setView, email, products}) {
+export function Checkout({cart, setOrder, subtotal, setView, email, products, addresses = []}) {
+  const defaultAddress = addresses.find(a => a.isDefault) || addresses[0] || null;
+  const [addressForm, setAddressForm] = useState(() => Object.fromEntries(
+    fields.map(([, field]) => [field, defaultAddress?.[field] || ''])
+  ));
+  const [selectedAddressId, setSelectedAddressId] = useState(defaultAddress?.id || '');
   const [method,setMethod] = useState('NextPay');
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState('');
   const pending = useRef(false);
+
+  function pickSavedAddress(entry) {
+    setSelectedAddressId(entry.id);
+    setAddressForm(Object.fromEntries(fields.map(([, field]) => [field, entry[field] || ''])));
+    setError('');
+  }
 
   async function submit(event) {
     event.preventDefault();
@@ -20,7 +31,7 @@ export function Checkout({cart, setOrder, subtotal, setView, email, products}) {
     setBusy(true);
     setError('');
     try {
-      const address=Object.fromEntries(fields.map(([,field])=>[field,event.currentTarget.elements.namedItem(field).value]));
+      const address = Object.fromEntries(fields.map(([, field]) => [field, addressForm[field] || '']));
         const lines = cart.map(({id,variant,qty}) => ({id,variant,qty}));
         const expectedPaise = Math.round(subtotal*100);
         const bytes=new TextEncoder().encode(JSON.stringify([email,lines,expectedPaise,method,address]));
@@ -51,9 +62,26 @@ export function Checkout({cart, setOrder, subtotal, setView, email, products}) {
     <button className="back" disabled={busy} onClick={()=>setView('cart')}>← Return to bag</button>
     <div className="checkout-layout"><form onSubmit={submit} aria-busy={busy}>
       <p className="eyebrow">Demo checkout</p><h1>Where should we send it?</h1>
+      {addresses.length > 0 && (
+        <div className="saved-checkout-picks" role="group" aria-label="Saved delivery addresses">
+          {addresses.map(entry => (
+            <button
+              type="button"
+              key={entry.id}
+              className={selectedAddressId === entry.id ? 'chip selected' : 'chip'}
+              disabled={busy}
+              onClick={() => pickSavedAddress(entry)}
+            >
+              {entry.label || 'Home'} · {entry['address-level2']} {entry['postal-code']}
+            </button>
+          ))}
+        </div>
+      )}
       <div className="form-grid">{fields.map(([label,complete,placeholder])=>
         <label key={complete} className={complete==='street-address'?'span-2':undefined}>{label}
           <input required name={complete} maxLength={250} autoComplete={complete} placeholder={placeholder}
+            value={addressForm[complete] || ''}
+            onChange={e => { setSelectedAddressId(''); setAddressForm(f => ({ ...f, [complete]: e.target.value })); }}
             inputMode={complete==='tel'?'tel':complete==='postal-code'?'numeric':undefined}
             pattern={complete==='tel'?'[0-9]{10}':complete==='postal-code'?'[0-9]{6}':undefined}/>
         </label>)}</div>
